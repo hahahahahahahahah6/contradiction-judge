@@ -1,4 +1,4 @@
-# contradiction-judge
+# contradiction-judge 0.2.0
 
 The memory auditor: semantic contradiction detection for AI memory systems.
 
@@ -13,7 +13,7 @@ Two detection layers:
 1. **Rule-based** (stdlib only): numeric conflicts ("20 years old" vs "21
    years old", unit-aware: "240 months old" == "20 years old"), date
    conflicts ("birthday May 5, 2006" vs "2006-06-01"), factual conflicts
-   (name, location), polarity conflicts ("I love pizza" vs "I hate pizza",
+   (name, location, favorite color, employer, marital status, children count), polarity conflicts ("I love pizza" vs "I hate pizza",
    "I am a student" vs "I am not a student").
 2. **Pluggable LLM judge hook**: register your own judge function
    (`set_judge` / `--hook module:func`) for semantic contradictions rules
@@ -21,7 +21,7 @@ Two detection layers:
    June"). The hook only runs on pairs the rules did not flag.
 
 Every reported contradiction carries an **arbitration suggestion**:
-recency wins when both entries are timestamped; otherwise it is flagged
+recency wins when both entries have distinct valid timestamps; otherwise it is flagged
 for manual review.
 
 ## Install
@@ -45,6 +45,8 @@ Feed it a JSON file of memory entries:
 
 ```bash
 contradiction-judge check memory.json
+python3 -m contradiction_judge check memory.json
+cat memory.json | python3 -m contradiction_judge check -
 ```
 
 Output is a JSON report on stdout:
@@ -54,6 +56,7 @@ Output is a JSON report on stdout:
   "entries": 2,
   "pairs_checked": 1,
   "skipped": [],
+  "judge_errors": 0,
   "contradictions": [
     {
       "entry_a": "m1",
@@ -76,6 +79,10 @@ Flags:
 
 - `--fail` — exit 1 when any contradiction is found (CI-friendly).
 - `--hook MODULE:FUNC` — attach an LLM judge for semantic pairs.
+
+A JSON object containing an `entries` list is also accepted. Files may have a UTF-8 BOM; `-` reads standard input.
+
+Judge exceptions are counted in `judge_errors` and processing continues. Only a boolean `true` verdict flags a contradiction; non-string explanations use a default message. Hooks can use nested attributes, for example `module:Class.method`.
 
 Python API:
 
