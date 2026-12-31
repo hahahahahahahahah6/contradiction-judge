@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from .facts import Fact, extract_facts
@@ -36,7 +36,7 @@ def _facts_conflict(a: Fact, b: Fact) -> dict[str, str] | None:
                 ),
             }
     elif a.kind == "date":
-        if a.value != b.value:
+        if a.value != b.value and not (str(a.value)[-5:] == str(b.value)[-5:] and (len(str(a.value)) == 5 or len(str(b.value)) == 5)):
             return {
                 "kind": "date",
                 "explanation": (
@@ -45,7 +45,7 @@ def _facts_conflict(a: Fact, b: Fact) -> dict[str, str] | None:
                 ),
             }
     elif a.kind == "text":
-        if a.value != b.value:
+        if a.value != b.value and not (a.attribute == "person.marital_status" and (str(a.value).startswith("not_") or str(b.value).startswith("not_")) and str(a.value).removeprefix("not_") != str(b.value).removeprefix("not_")):
             change_note = ""
             if a.attribute in _CHANGE_PRONE or a.attribute.startswith("pref:"):
                 change_note = " This may reflect a genuine change over time."
@@ -78,7 +78,8 @@ def _parse_time(value: Any) -> datetime | None:
     if not value or not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
     except ValueError:
         return None
 
@@ -95,7 +96,7 @@ def arbitrate(entry_a: dict, entry_b: dict, kind: str) -> dict[str, str]:
     aid = str(entry_a.get("id", "?"))
     bid = str(entry_b.get("id", "?"))
 
-    if ta and tb:
+    if ta and tb and ta != tb:
         keep = aid if ta >= tb else bid
         drop = bid if ta >= tb else aid
         return {
@@ -110,7 +111,7 @@ def arbitrate(entry_a: dict, entry_b: dict, kind: str) -> dict[str, str]:
         "strategy": "manual",
         "recommendation": f"review {aid} vs {bid} manually",
         "reason": (
-            "At least one entry has no timestamp, so recency cannot decide. "
+            "Timestamps are missing, invalid, or equal, so recency cannot decide. "
             "Ask the user which fact is current, then correct the stale entry."
         ),
     }
@@ -125,9 +126,14 @@ def check_memories(entries: list[dict]) -> dict:
     "contradictions" (each with entry_a, entry_b, kind, engine, facts,
     explanation and arbitration).
     """
+    if not isinstance(entries, list):
+        raise TypeError("entries must be a list")
     parsed = []
     skipped = []
     for entry in entries:
+        if not isinstance(entry, dict):
+            skipped.append("?")
+            continue
         text = entry.get("text")
         if not isinstance(text, str) or not text.strip():
             skipped.append(entry.get("id", "?"))
@@ -136,6 +142,7 @@ def check_memories(entries: list[dict]) -> dict:
 
     contradictions: list[dict] = []
     judge = get_judge()
+    judge_errors = 0
 
     for i in range(len(parsed)):
         for j in range(i + 1, len(parsed)):
@@ -145,11 +152,13 @@ def check_memories(entries: list[dict]) -> dict:
             bid = str(eb.get("id", j))
             fa, fb = parsed[i]["facts"], parsed[j]["facts"]
 
+            pair_had_rules = False
             # 1) rule-based pairwise fact comparison
             for x in fa:
                 for y in fb:
                     conflict = _facts_conflict(x, y)
                     if conflict:
+                        pair_had_rules = True
                         contradictions.append(
                             {
                                 "entry_a": aid,
@@ -168,13 +177,16 @@ def check_memories(entries: list[dict]) -> dict:
                         )
 
             # 2) pluggable LLM judge: only when rules found nothing for the pair
-            pair_had_rules = any(
-                c["entry_a"] == aid and c["entry_b"] == bid
-                for c in contradictions
-            )
             if judge and not pair_had_rules:
-                verdict = judge(ea.get("text", ""), eb.get("text", ""))
-                if isinstance(verdict, dict) and verdict.get("contradiction"):
+                try:
+                    verdict = judge(ea.get("text", ""), eb.get("text", ""))
+                except Exception:
+                    judge_errors += 1
+                    continue
+                if isinstance(verdict, dict) and verdict.get("contradiction") is True:
+                    explanation = verdict.get("explanation")
+                    if not isinstance(explanation, str):
+                        explanation = "The LLM judge flagged these entries as contradictory."
                     contradictions.append(
                         {
                             "entry_a": aid,
@@ -182,10 +194,7 @@ def check_memories(entries: list[dict]) -> dict:
                             "kind": "semantic",
                             "engine": "llm",
                             "facts": [],
-                            "explanation": verdict.get(
-                                "explanation",
-                                "The LLM judge flagged these entries as contradictory.",
-                            ),
+                            "explanation": explanation,
                             "arbitration": arbitrate(ea, eb, "semantic"),
                         }
                     )
@@ -194,5 +203,6 @@ def check_memories(entries: list[dict]) -> dict:
         "entries": len(parsed),
         "pairs_checked": len(parsed) * (len(parsed) - 1) // 2,
         "skipped": skipped,
+        "judge_errors": judge_errors,
         "contradictions": contradictions,
     }
