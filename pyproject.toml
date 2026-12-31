@@ -1,19 +1,25 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "contradiction-judge"
-version = "0.1.0"
+version = "0.2.0"
 description = "Semantic contradiction detection for AI memory systems"
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
 requires-python = ">=3.9"
 authors = [{ name = "hao li", email = "haoli5933@gmail.com" }]
 keywords = ["ai", "memory", "contradiction", "consistency", "agents"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "License :: OSI Approved :: MIT License",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -25,6 +31,8 @@ contradiction-judge = "contradiction_judge.cli:main"
 [project.urls]
 Homepage = "https://github.com/hahahahahahahahah6/contradiction-judge"
 Repository = "https://github.com/hahahahahahahahah6/contradiction-judge"
+
+Issues = "https://github.com/hahahahahahahahah6/contradiction-judge/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
