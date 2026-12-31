@@ -9,7 +9,7 @@ Combines:
 - a pluggable LLM judge hook for semantic contradictions rules cannot catch
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .detect import check_memories
 from .hooks import set_judge, get_judge, load_hook
