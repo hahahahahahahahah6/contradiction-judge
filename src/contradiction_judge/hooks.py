@@ -39,6 +39,8 @@ _judge: Callable | None = None
 
 def set_judge(fn: Callable) -> None:
     """Register an LLM judge function. Pass None to disable."""
+    if fn is not None and not callable(fn):
+        raise TypeError("judge must be callable or None")
     global _judge
     _judge = fn
 
@@ -55,8 +57,12 @@ def load_hook(spec: str) -> Callable:
             f"hook spec must look like 'module:function', got {spec!r}"
         )
     module_name, func_name = spec.rsplit(":", 1)
+    if not module_name or not func_name or any(not part for part in func_name.split(".")):
+        raise ValueError("hook spec must have a module and function")
     module = importlib.import_module(module_name)
-    fn = getattr(module, func_name)
+    fn = module
+    for part in func_name.split("."):
+        fn = getattr(fn, part)
     if not callable(fn):
         raise ValueError(f"{spec!r} is not callable")
     return fn
