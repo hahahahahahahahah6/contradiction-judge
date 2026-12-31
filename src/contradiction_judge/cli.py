@@ -11,8 +11,11 @@ from .hooks import load_hook, set_judge
 
 
 def _load_entries(path: str) -> list:
-    with open(path, "r", encoding="utf-8") as fh:
-        data = json.load(fh)
+    if path == "-":
+        data = json.loads(sys.stdin.read().lstrip("\ufeff"))
+    else:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            data = json.load(fh)
     if isinstance(data, dict) and "entries" in data:
         data = data["entries"]
     if not isinstance(data, list):
@@ -21,12 +24,11 @@ def _load_entries(path: str) -> list:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    if args.hook:
-        set_judge(load_hook(args.hook))
-
     try:
+        if args.hook:
+            set_judge(load_hook(args.hook))
         entries = _load_entries(args.memory)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError, ImportError, AttributeError, TypeError) as exc:
         print(f"contradiction-judge: error: {exc}", file=sys.stderr)
         return 2
 
@@ -77,7 +79,22 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        result = args.func(args)
+        sys.stdout.flush()
+        return result
+    except BrokenPipeError:
+        import io
+        import os
+        try:
+            fd = os.open(os.devnull, os.O_WRONLY)
+            try:
+                os.dup2(fd, sys.stdout.fileno())
+            finally:
+                os.close(fd)
+        except (OSError, io.UnsupportedOperation):
+            sys.stdout = io.StringIO()
+        return 0
 
 
 if __name__ == "__main__":
